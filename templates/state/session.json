@@ -1,0 +1,16 @@
+{
+  "session_id": null,
+  "started_at": null,
+  "ended_at": null,
+  "cycle_count": 0,
+  "tasks_completed": 0,
+  "tasks_failed": 0,
+  "tasks_skipped": 0,
+  "model_usage": {
+    "opus": 0,
+    "sonnet": 0,
+    "haiku": 0
+  },
+  "previous_session_id": null,
+  "exit_reason": null
+}

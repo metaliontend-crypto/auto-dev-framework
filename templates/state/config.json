@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "loop": {
+    "default_interval_minutes": 15,
+    "idle_interval_minutes": 60,
+    "max_cycles_per_session": 20
+  },
+  "quality_gate": {
+    "test_required": true,
+    "lint_required": true,
+    "max_retry": 3,
+    "coverage_target_percent": 80,
+    "max_cyclomatic_complexity": 10
+  },
+  "auto_task_generation": {
+    "phases": ["refactoring", "test_coverage", "performance", "security", "proposals"],
+    "current_phase": null,
+    "phase_completion_criteria": {
+      "refactoring": {"max_cyclomatic_complexity": 10},
+      "test_coverage": {"min_coverage_percent": 80},
+      "performance": {"benchmark_pass": true},
+      "security": {"zero_findings": true},
+      "proposals": {"human_approval_required": true}
+    }
+  },
+  "notifications": {
+    "batch_size": 5,
+    "throttle_minutes": 10,
+    "daily_report_hour": 9
+  },
+  "git": {
+    "branch_prefix": "feature/ai-",
+    "max_files_per_commit": 20,
+    "max_lines_per_commit": 500
+  },
+  "docker": {
+    "compose_file": "docker-compose.yml",
+    "app_service": "app",
+    "test_command": "pytest",
+    "build_command": "pip install -r requirements.txt",
+    "lint_command": "ruff check ."
+  }
+}

@@ -6,6 +6,7 @@ set -euo pipefail
 
 PROJECT_DIR="${1:?Usage: $0 /path/to/project}"
 INSTALL_DIR="${AUTO_DEV_BASE:-/opt/auto-dev}"
+TEMPLATE_DIR="${INSTALL_DIR}/templates/state"
 
 echo "=== Initializing Auto-Dev Project ==="
 echo "Project: $PROJECT_DIR"
@@ -17,25 +18,28 @@ cd "$PROJECT_DIR"
 
 # Initialize git if not already
 if [ ! -d .git ]; then
-    echo "[1/5] Initializing git repository"
+    echo "[1/7] Initializing git repository"
     git init
     git checkout -b main
 else
-    echo "[1/5] Git repository already exists"
+    echo "[1/7] Git repository already exists"
 fi
 
 # Create .state directory
-echo "[2/5] Creating .state directory"
+echo "[2/7] Creating .state directory"
 mkdir -p .state
+mkdir -p .state/results
 cat > .state/autonomy-level <<< "2"
 
-# Create empty state files
-cat > .state/manifest.json << 'EOF'
+# Create empty state files with timestamps
+NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+cat > .state/manifest.json << EOF
 {
   "version": 1,
   "tasks": {},
-  "created_at": "",
-  "updated_at": ""
+  "created_at": "${NOW}",
+  "updated_at": "${NOW}"
 }
 EOF
 
@@ -51,8 +55,103 @@ cat > .state/circuit-breaker.json << 'EOF'
 }
 EOF
 
+# Copy state templates
+echo "[3/7] Copying state templates"
+if [ -d "$TEMPLATE_DIR" ]; then
+    cp "$TEMPLATE_DIR/config.json" .state/config.json
+    cp "$TEMPLATE_DIR/session.json" .state/session.json
+    cp "$TEMPLATE_DIR/context-snapshot.md" .state/context-snapshot.md
+else
+    echo "  Warning: Template directory not found at $TEMPLATE_DIR"
+    echo "  Creating default state files inline"
+
+    cat > .state/config.json << 'EOF'
+{
+  "version": 1,
+  "loop": {
+    "default_interval_minutes": 15,
+    "idle_interval_minutes": 60,
+    "max_cycles_per_session": 20
+  },
+  "quality_gate": {
+    "test_required": true,
+    "lint_required": true,
+    "max_retry": 3,
+    "coverage_target_percent": 80,
+    "max_cyclomatic_complexity": 10
+  },
+  "auto_task_generation": {
+    "phases": ["refactoring", "test_coverage", "performance", "security", "proposals"],
+    "current_phase": null,
+    "phase_completion_criteria": {
+      "refactoring": {"max_cyclomatic_complexity": 10},
+      "test_coverage": {"min_coverage_percent": 80},
+      "performance": {"benchmark_pass": true},
+      "security": {"zero_findings": true},
+      "proposals": {"human_approval_required": true}
+    }
+  },
+  "notifications": {
+    "batch_size": 5,
+    "throttle_minutes": 10,
+    "daily_report_hour": 9
+  },
+  "git": {
+    "branch_prefix": "feature/ai-",
+    "max_files_per_commit": 20,
+    "max_lines_per_commit": 500
+  },
+  "docker": {
+    "compose_file": "docker-compose.yml",
+    "app_service": "app",
+    "test_command": "pytest",
+    "build_command": "pip install -r requirements.txt",
+    "lint_command": "ruff check ."
+  }
+}
+EOF
+
+    cat > .state/session.json << 'EOF'
+{
+  "session_id": null,
+  "started_at": null,
+  "ended_at": null,
+  "cycle_count": 0,
+  "tasks_completed": 0,
+  "tasks_failed": 0,
+  "tasks_skipped": 0,
+  "model_usage": {
+    "opus": 0,
+    "sonnet": 0,
+    "haiku": 0
+  },
+  "previous_session_id": null,
+  "exit_reason": null
+}
+EOF
+
+    cat > .state/context-snapshot.md << 'EOF'
+# Context Snapshot
+
+## Last Updated
+(timestamp)
+
+## Current Focus
+(what the system was working on)
+
+## Recent Decisions
+(last 5 key decisions and reasoning)
+
+## Blocked Items
+(any items that are blocked or skipped)
+
+## Next Actions
+(what should happen next)
+EOF
+fi
+
 # Create .specs directory
-echo "[3/5] Creating .specs directory"
+echo "[4/7] Creating .specs directory"
 mkdir -p .specs/tasks/{backlog,in-progress,done}
 
 cat > .specs/allowed-packages.json << 'EOF'
@@ -64,7 +163,7 @@ cat > .specs/allowed-packages.json << 'EOF'
 EOF
 
 # Create goal template
-echo "[4/5] Creating goal template"
+echo "[5/7] Creating goal template"
 if [ ! -f .state/goal-structure.md ]; then
     cat > .state/goal-structure.md << 'EOF'
 # Goal Structure
@@ -88,7 +187,7 @@ EOF
 fi
 
 # Create .gitignore
-echo "[5/5] Creating .gitignore"
+echo "[6/7] Creating .gitignore"
 cat >> .gitignore << 'EOF'
 
 # Auto-Dev Framework
@@ -99,6 +198,7 @@ cat >> .gitignore << 'EOF'
 EOF
 
 # Symlink project to install dir
+echo "[7/7] Linking project"
 if [ -d "$INSTALL_DIR" ]; then
     ln -sfn "$PROJECT_DIR" "$INSTALL_DIR/project"
     echo "Linked: $INSTALL_DIR/project -> $PROJECT_DIR"
@@ -110,5 +210,6 @@ echo ""
 echo "Next steps:"
 echo "  1. Edit .state/goal-structure.md with your project goal"
 echo "  2. (Optional) Add initial tasks to .specs/tasks/backlog/"
-echo "  3. (Optional) Customize docker-compose.yml"
-echo "  4. Start: sudo systemctl start auto-dev"
+echo "  3. (Optional) Customize .state/config.json for your project"
+echo "  4. (Optional) Customize docker-compose.yml"
+echo "  5. Start: sudo systemctl start auto-dev"
