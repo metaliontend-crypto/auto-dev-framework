@@ -1,0 +1,67 @@
+# /etc/systemd/system/auto-dev.service
+# Auto-Dev Framework - systemd service unit
+#
+# Install:
+#   sudo cp /opt/auto-dev/config/auto-dev.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable auto-dev
+
+[Unit]
+Description=Auto-Dev Framework (immortal.py)
+Documentation=https://github.com/your-org/auto-dev-framework
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=notify
+User=${AUTO_DEV_USER:-devops}
+Group=${AUTO_DEV_USER:-devops}
+WorkingDirectory=/opt/auto-dev
+
+# --- Environment ---
+EnvironmentFile=/opt/auto-dev/config/config.env
+
+# --- Execution ---
+ExecStartPre=/usr/bin/docker compose -f /opt/auto-dev/docker-compose.yml up -d
+ExecStart=/usr/bin/python3 /opt/auto-dev/src/immortal.py
+ExecStopPost=/usr/bin/docker compose -f /opt/auto-dev/docker-compose.yml down
+
+# --- Restart Policy ---
+Restart=always
+RestartSec=30
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+# --- Resource Limits (cgroup v2) ---
+MemoryMax=4G
+MemoryHigh=3G
+CPUQuota=200%
+LimitNOFILE=65536
+
+# --- Security Hardening ---
+ProtectSystem=strict
+ReadWritePaths=/opt/auto-dev/.state-backup /opt/auto-dev/project /opt/auto-dev/metrics /opt/auto-dev/.secrets /var/log/auto-dev /tmp
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+# --- OOM Policy ---
+OOMPolicy=stop
+OOMScoreAdjust=-500
+
+# --- Watchdog ---
+WatchdogSec=120
+NotifyAccess=main
+
+# --- Logging ---
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=auto-dev
+
+[Install]
+WantedBy=multi-user.target

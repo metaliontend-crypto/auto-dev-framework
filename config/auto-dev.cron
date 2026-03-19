@@ -1,0 +1,49 @@
+# /etc/cron.d/auto-dev
+# Auto-Dev Framework - cron job definitions
+#
+# Install:
+#   sudo cp /opt/auto-dev/config/auto-dev.cron /etc/cron.d/auto-dev
+#   sudo chmod 644 /etc/cron.d/auto-dev
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+AUTO_DEV_BASE=/opt/auto-dev
+AUTO_DEV_PROJECT=/opt/auto-dev/project
+SERVICE_USER=devops
+
+# ━━━ Metrics ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Collect system metrics (CPU, memory, disk, Docker) every minute
+*/1 * * * * devops /opt/auto-dev/scripts/collect-metrics.sh >> /var/log/auto-dev/cron.log 2>&1
+
+# ━━━ Health ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Process health check - restart service if down
+*/5 * * * * devops /opt/auto-dev/scripts/watchdog-cron.sh >> /var/log/auto-dev/cron.log 2>&1
+
+# Disk usage monitoring and alerts
+*/15 * * * * devops /opt/auto-dev/scripts/disk-monitor.sh >> /var/log/auto-dev/cron.log 2>&1
+
+# ━━━ Cleanup ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Docker cleanup (prune unused images, containers, volumes)
+0 3 * * * devops /opt/auto-dev/scripts/docker-cleanup.sh >> /var/log/auto-dev/cron.log 2>&1
+
+# ━━━ State Backup ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Backup .state/ directory every 6 hours
+0 */6 * * * devops /opt/auto-dev/scripts/backup-state.sh >> /var/log/auto-dev/cron.log 2>&1
+
+# ━━━ Autonomy Level ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Holiday check - auto-switch autonomy level on holidays
+55 8 * * * devops /opt/auto-dev/scripts/holiday-check.sh >> /var/log/auto-dev/cron.log 2>&1
+
+# Friday evening: switch to Level 3 (full autonomy)
+0 18 * * 5 devops echo "3" > /opt/auto-dev/project/.state/autonomy-level && echo "$(date) - Autonomy set to Level 3 (weekend)" >> /var/log/auto-dev/cron.log 2>&1
+
+# Monday morning: switch to Level 2 (normal)
+0 9 * * 1 devops echo "2" > /opt/auto-dev/project/.state/autonomy-level && echo "$(date) - Autonomy set to Level 2 (weekday)" >> /var/log/auto-dev/cron.log 2>&1
+
+# ━━━ Reporting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Daily report to Teams at 09:00
+0 9 * * * devops /opt/auto-dev/scripts/daily-report.sh >> /var/log/auto-dev/cron.log 2>&1
+
+# ━━━ Maintenance ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Sunday 03:00 - weekly maintenance (OS updates, Docker prune, reboot if needed)
+0 3 * * 0 root /opt/auto-dev/scripts/maintenance.sh >> /var/log/auto-dev/cron.log 2>&1
