@@ -26,6 +26,17 @@ else
     sudo usermod -aG docker "$SERVICE_USER" 2>/dev/null || true
 fi
 
+# Configure passwordless sudo for service management
+echo "[1.5/7] Configuring sudo permissions"
+cat <<SUDOERS | sudo tee /etc/sudoers.d/auto-dev > /dev/null
+# Auto-Dev Framework: allow service user to manage the service and docker
+${SERVICE_USER} ALL=(root) NOPASSWD: /usr/bin/systemctl start auto-dev
+${SERVICE_USER} ALL=(root) NOPASSWD: /usr/bin/systemctl stop auto-dev
+${SERVICE_USER} ALL=(root) NOPASSWD: /usr/bin/systemctl restart auto-dev
+${SERVICE_USER} ALL=(root) NOPASSWD: /usr/bin/systemctl restart docker
+SUDOERS
+sudo chmod 440 /etc/sudoers.d/auto-dev
+
 # 2. Create directories
 echo "[2/7] Creating directories"
 sudo mkdir -p "$INSTALL_DIR"
@@ -46,6 +57,7 @@ sudo cp -r "$BASE_DIR/templates" "$INSTALL_DIR/"
 sudo cp "$BASE_DIR/docker-compose.yml" "$INSTALL_DIR/"
 sudo chmod +x "$INSTALL_DIR/scripts/"*.sh
 sudo chmod +x "$INSTALL_DIR/scripts/hooks/"*.sh 2>/dev/null || true
+sudo chmod +x "$INSTALL_DIR/scripts/lib/"*.sh 2>/dev/null || true
 sudo chown -R "$SERVICE_USER:$SERVICE_USER" "$INSTALL_DIR"
 
 # Create config.env from example if it does not exist

@@ -18,15 +18,15 @@ cd "$PROJECT_DIR"
 
 # Initialize git if not already
 if [ ! -d .git ]; then
-    echo "[1/9] Initializing git repository"
+    echo "[1/10] Initializing git repository"
     git init
     git checkout -b main
 else
-    echo "[1/9] Git repository already exists"
+    echo "[1/10] Git repository already exists"
 fi
 
 # Create .state directory
-echo "[2/9] Creating .state directory"
+echo "[2/10] Creating .state directory"
 mkdir -p .state
 mkdir -p .state/results
 cat > .state/autonomy-level <<< "2"
@@ -56,7 +56,7 @@ cat > .state/circuit-breaker.json << 'EOF'
 EOF
 
 # Copy state templates
-echo "[3/9] Copying state templates"
+echo "[3/10] Copying state templates"
 if [ -d "$TEMPLATE_DIR" ]; then
     cp "$TEMPLATE_DIR/config.json" .state/config.json
     cp "$TEMPLATE_DIR/session.json" .state/session.json
@@ -179,7 +179,7 @@ cat > .state/notifications-log.json << 'EOF'
 EOF
 
 # Create .specs directory
-echo "[4/9] Creating .specs directory"
+echo "[4/10] Creating .specs directory"
 mkdir -p .specs/tasks/{backlog,in-progress,done}
 
 cat > .specs/allowed-packages.json << 'EOF'
@@ -191,7 +191,7 @@ cat > .specs/allowed-packages.json << 'EOF'
 EOF
 
 # Create goal template
-echo "[5/9] Creating goal template"
+echo "[5/10] Creating goal template"
 if [ ! -f .state/goal-structure.md ]; then
     cat > .state/goal-structure.md << 'EOF'
 # Goal Structure
@@ -215,7 +215,7 @@ EOF
 fi
 
 # Create .gitignore
-echo "[6/9] Creating .gitignore"
+echo "[6/10] Creating .gitignore"
 if ! grep -q "# Auto-Dev Framework" .gitignore 2>/dev/null; then
     cat >> .gitignore << 'EOF'
 
@@ -227,8 +227,18 @@ if ! grep -q "# Auto-Dev Framework" .gitignore 2>/dev/null; then
 EOF
 fi
 
+# Install pre-commit hooks if available
+echo "[7/10] Installing pre-commit hooks"
+if [ -f "$INSTALL_DIR/scripts/hooks/install-hooks.sh" ]; then
+    bash "$INSTALL_DIR/scripts/hooks/install-hooks.sh" 2>/dev/null || echo "  Pre-commit hooks installation skipped (pre-commit not available)"
+elif [ -f "$INSTALL_DIR/../scripts/hooks/install-hooks.sh" ]; then
+    bash "$INSTALL_DIR/../scripts/hooks/install-hooks.sh" 2>/dev/null || echo "  Pre-commit hooks installation skipped (pre-commit not available)"
+else
+    echo "  Pre-commit hooks not found, skipping"
+fi
+
 # Deploy CLAUDE.md from template
-echo "[7/9] Deploying CLAUDE.md"
+echo "[8/10] Deploying CLAUDE.md"
 CLAUDE_TEMPLATE="$INSTALL_DIR/templates/CLAUDE.md.template"
 if [ -f "$CLAUDE_TEMPLATE" ]; then
     cp "$CLAUDE_TEMPLATE" "$PROJECT_DIR/CLAUDE.md"
@@ -241,7 +251,7 @@ else
 fi
 
 # Deploy Skills (.claude/commands/)
-echo "[8/9] Deploying Skills"
+echo "[9/10] Deploying Skills"
 mkdir -p "$PROJECT_DIR/.claude/commands"
 SKILLS_SOURCE="$INSTALL_DIR/../.claude/commands"
 [ -d "$INSTALL_DIR/.claude/commands" ] && SKILLS_SOURCE="$INSTALL_DIR/.claude/commands"
@@ -253,7 +263,7 @@ else
 fi
 
 # Symlink project to install dir
-echo "[9/9] Linking project"
+echo "[10/10] Linking project"
 if [ -d "$INSTALL_DIR" ]; then
     ln -sfn "$PROJECT_DIR" "$INSTALL_DIR/project"
     echo "Linked: $INSTALL_DIR/project -> $PROJECT_DIR"
