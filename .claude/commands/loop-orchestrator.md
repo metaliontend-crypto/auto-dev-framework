@@ -23,10 +23,52 @@ fi
 ```
 
 Read `.state/circuit-breaker.json`. Parse the JSON:
-- If `status` is `"open"` → enter SAFE MODE:
-  - Log: `{"decision":"circuit breaker OPEN — entering safe mode","phase":"safety"}`
-  - Send Teams notification: "Circuit breaker is OPEN. Auto-dev paused. Manual intervention required."
-  - Do NOT proceed to task execution. Skip to Phase 9 (Context Save) and output interval=60.
+
+**Reset hourly failure counter if stale:**
+```bash
+LAST_FAILURE=$(cat .state/circuit-breaker.json | jq -r '.last_failure_at // empty')
+if [ -n "$LAST_FAILURE" ]; then
+  LAST_FAILURE_EPOCH=$(date -d "$LAST_FAILURE" +%s 2>/dev/null || echo 0)
+  NOW_EPOCH=$(date +%s)
+  ELAPSED=$(( NOW_EPOCH - LAST_FAILURE_EPOCH ))
+  if [ "$ELAPSED" -ge 3600 ]; then
+    TMP=$(mktemp ".state/.tmp.XXXXXX")
+    jq --arg ts "$(date -u +%FT%TZ)" \
+      '.total_failures_in_hour = 0 | .last_reset_at = $ts' \
+      .state/circuit-breaker.json > "$TMP"
+    mv "$TMP" .state/circuit-breaker.json
+    echo '{"timestamp":"'"$(date -u +%FT%TZ)"'","decision":"total_failures_in_hour reset (last failure >60min ago)","phase":"safety"}' >> .state/decisions.jsonl
+  fi
+fi
+```
+
+- If `status` is `"open"`:
+  - Check if last failure was > 5 minutes ago:
+    ```bash
+    LAST_FAILURE=$(cat .state/circuit-breaker.json | jq -r '.last_failure_at // empty')
+    if [ -n "$LAST_FAILURE" ]; then
+      LAST_FAILURE_EPOCH=$(date -d "$LAST_FAILURE" +%s 2>/dev/null || echo 0)
+      NOW_EPOCH=$(date +%s)
+      ELAPSED=$(( NOW_EPOCH - LAST_FAILURE_EPOCH ))
+      if [ "$ELAPSED" -ge 300 ]; then
+        # Transition to half-open: allow one probe attempt
+        TMP=$(mktemp ".state/.tmp.XXXXXX")
+        jq '.status = "half-open"' .state/circuit-breaker.json > "$TMP"
+        mv "$TMP" .state/circuit-breaker.json
+        echo '{"timestamp":"'"$(date -u +%FT%TZ)"'","decision":"circuit breaker half-open — allowing probe attempt","phase":"safety"}' >> .state/decisions.jsonl
+      fi
+    fi
+    CB_STATUS=$(cat .state/circuit-breaker.json | jq -r '.status')
+    ```
+  - If `status` is still `"open"` (last failure < 5 min ago) → enter SAFE MODE:
+    - Log: `{"decision":"circuit breaker OPEN — entering safe mode","phase":"safety"}`
+    - Send Teams notification: "Circuit breaker is OPEN. Auto-dev paused. Manual intervention required."
+    - Do NOT proceed to task execution. Skip to Phase 9 (Context Save) and output interval=60.
+  - If `status` is `"half-open"` → allow ONE task attempt as a probe:
+    - Log: `{"decision":"circuit breaker HALF-OPEN — running probe task","phase":"safety"}`
+    - Proceed to task execution. Only ONE task will run.
+    - If the probe task PASSES (in Phase 7c): close the circuit breaker (`status` = `"closed"`, reset `consecutive_failures` to 0, reset `total_failures_in_hour` to 0).
+    - If the probe task FAILS (in Phase 7d): re-open the circuit breaker (`status` = `"open"`), update `last_failure_at` to current timestamp.
 - If `consecutive_failures` >= `max_consecutive_failures` (default 5) → trip the breaker:
   - Set `status` to `"open"`, write circuit-breaker.json atomically.
   - Send Teams CRITICAL notification.
@@ -216,7 +258,7 @@ ${TASK_CONTENT}
 2. Build: docker compose exec ${APP_SERVICE} ${BUILD_COMMAND}
 3. Test: docker compose exec ${APP_SERVICE} ${TEST_COMMAND}
 4. Lint: docker compose exec ${APP_SERVICE} ${LINT_COMMAND}
-5. If Docker environment is broken, run: docker compose down -v && docker compose up -d
+5. If Docker environment is broken, run: docker compose down && docker compose up -d  # Only use -v as last resort after explicit backup
 6. Do NOT modify files outside the project directory.
 7. Do NOT push to git. The orchestrator handles commits.
 
@@ -293,11 +335,15 @@ MAX_FILES=$(cat .state/config.json | jq -r '.git.max_files_per_commit // 20')
 MAX_LINES=$(cat .state/config.json | jq -r '.git.max_lines_per_commit // 500')
 
 if [ "$FILES_CHANGED" -le "$MAX_FILES" ] && [ "$LINES_CHANGED" -le "$MAX_LINES" ]; then
-  git add -A
+  # NEVER use `git add -A`. Stage only files explicitly modified by this task.
+  CHANGED_FILES=$(cat "$RESULT_FILE" | jq -r '.files_changed[]')
+  git add $CHANGED_FILES
   git commit -m "feat(${TASK_ID}): $(cat "$RESULT_FILE" | jq -r '.summary' | head -c 72)"
 else
   echo "WARNING: Commit exceeds size limits (${FILES_CHANGED} files, ${LINES_CHANGED} lines). Splitting not implemented — committing anyway with warning."
-  git add -A
+  # NEVER use `git add -A`. Stage only files explicitly modified by this task.
+  CHANGED_FILES=$(cat "$RESULT_FILE" | jq -r '.files_changed[]')
+  git add $CHANGED_FILES
   git commit -m "feat(${TASK_ID}): $(cat "$RESULT_FILE" | jq -r '.summary' | head -c 72)
 
 WARNING: This commit exceeds recommended size limits."
@@ -306,7 +352,7 @@ fi
 
 Update manifest.json: set task status to "done", record completion timestamp.
 Update session.json: increment `tasks_completed`.
-Reset circuit-breaker.json: set `consecutive_failures` to 0 (success resets the streak).
+Reset circuit-breaker.json: set `consecutive_failures` to 0 and `total_failures_in_hour` to 0 (success resets both the streak and the hourly counter). Update `last_reset_at` to current timestamp.
 
 Log: `{"decision":"task ${TASK_ID} PASSED quality gate","phase":"quality-gate"}`
 
@@ -455,6 +501,9 @@ CB_STATUS=$(cat .state/circuit-breaker.json | jq -r '.status // "closed"')
 if [ "$CB_STATUS" = "open" ]; then
   INTERVAL=60
   REASON="circuit breaker open"
+elif [ "$CB_STATUS" = "half-open" ]; then
+  INTERVAL=10
+  REASON="circuit breaker half-open — probe scheduled"
 elif [ "$BACKLOG_COUNT" -ge 3 ]; then
   INTERVAL=15
   REASON="${BACKLOG_COUNT} tasks in backlog"

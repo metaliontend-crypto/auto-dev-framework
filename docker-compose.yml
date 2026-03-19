@@ -1,4 +1,5 @@
 # Auto-Dev Framework - Development Environment Template
+# Override default credentials in .env for production
 #
 # This is a base template. Copy to your project directory and customize.
 # All services run on an internal network with no external port exposure.
@@ -45,7 +46,7 @@ services:
     environment:
       POSTGRES_DB: app_db
       POSTGRES_USER: app
-      POSTGRES_PASSWORD: app_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app_password_change_me}
     expose:
       - "5432"
     networks:
@@ -78,7 +79,7 @@ services:
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_change_me}
     expose:
       - "9000"
       - "9001"

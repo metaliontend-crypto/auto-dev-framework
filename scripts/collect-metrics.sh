@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 # Collect system metrics. Called by cron every minute.
 # Outputs TSV to daily file. 30-day retention.
 
@@ -8,10 +9,14 @@ mkdir -p "$METRICS_DIR"
 TODAY=$(date +%Y-%m-%d)
 TIMESTAMP=$(date +%s)
 
-CPU_USAGE=$(top -bn1 | grep "Cpu(s)" | awk '{print $2}' 2>/dev/null || echo "0")
-MEM_USED=$(free -m | awk '/Mem:/{printf "%.1f", $3/$2*100}' 2>/dev/null || echo "0")
-DISK_USED=$(df / --output=pcent | tail -1 | tr -d ' %' 2>/dev/null || echo "0")
-DOCKER_CONTAINERS=$(docker ps -q 2>/dev/null | wc -l)
+CPU_USAGE=$(top -bn1 2>/dev/null | grep "Cpu(s)" | awk '{print $2}' || true)
+CPU_USAGE="${CPU_USAGE:-0}"
+MEM_USED=$(free -m 2>/dev/null | awk '/Mem:/{printf "%.1f", $3/$2*100}' || true)
+MEM_USED="${MEM_USED:-0}"
+DISK_USED=$(df / --output=pcent 2>/dev/null | tail -1 | tr -d ' %' || true)
+DISK_USED="${DISK_USED:-0}"
+DOCKER_CONTAINERS=$(docker ps -q 2>/dev/null | wc -l || true)
+DOCKER_CONTAINERS="${DOCKER_CONTAINERS:-0}"
 
 printf '%s\t%s\t%s\t%s\t%s\n' \
     "$TIMESTAMP" "$CPU_USAGE" "$MEM_USED" "$DISK_USED" "$DOCKER_CONTAINERS" \

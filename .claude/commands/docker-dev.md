@@ -11,7 +11,7 @@ Read `.state/config.json` for Docker settings. Expected fields:
 {
   "docker": {
     "compose_file": "docker-compose.yml",
-    "service_name": "app",
+    "app_service": "app",
     "build_command": "npm run build",
     "test_command": "npm test",
     "lint_command": "npm run lint",
@@ -47,7 +47,7 @@ docker compose ps | grep -E "(healthy|running)"
 
 If services fail to start after 60 seconds, attempt a clean restart:
 ```bash
-docker compose down -v
+docker compose down  # Only use -v as last resort after explicit backup
 docker compose up -d
 ```
 
@@ -67,7 +67,7 @@ Execute the requested command inside Docker. Accept `$ARGUMENTS` to determine wh
 
 Execute via:
 ```bash
-docker compose exec {service_name} {command}
+docker compose exec {app_service} {command}
 ```
 
 Capture both stdout and stderr. Record the exit code.
@@ -109,7 +109,7 @@ If any command fails with an environment-related error (not a test failure), att
 2. Check if it's a stale container: `docker compose restart {service}`
 3. If all else fails, full reset:
    ```bash
-   docker compose down -v
+   docker compose down  # Only use -v as last resort after explicit backup
    docker compose build --no-cache
    docker compose up -d
    ```
@@ -120,7 +120,7 @@ If any command fails with an environment-related error (not a test failure), att
 ```
 ## Docker Execution Report
 
-**Service**: {service_name}
+**Service**: {app_service}
 **Commands Executed**: {N}
 **Overall Result**: SUCCESS | FAILURE
 

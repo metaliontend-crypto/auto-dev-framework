@@ -8,18 +8,12 @@ PROJECT_DIR="${AUTO_DEV_PROJECT:-$INSTALL_DIR/project}"
 WEBHOOK_FILE="$INSTALL_DIR/.secrets/teams-webhook-url"
 LOG="/var/log/auto-dev/maintenance.log"
 
-log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $1" >> "$LOG"; }
-notify() {
-    if [ -f "$WEBHOOK_FILE" ]; then
-        local url
-        url=$(cat "$WEBHOOK_FILE")
-        curl -s -X POST -H "Content-Type: application/json" \
-            -d "{\"title\":\"[MAINTENANCE] $1\",\"text\":\"$2\",\"themeColor\":\"0076D7\"}" \
-            "$url" > /dev/null 2>&1
-    fi
-}
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+source "$SCRIPT_DIR/lib/notify.sh"
 
-notify "Starting" "Weekly maintenance window"
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $1" >> "$LOG"; }
+
+notify "[MAINTENANCE] Starting" "Weekly maintenance window" "0076D7"
 log "=== Maintenance Start ==="
 
 # 1. Backup state
@@ -52,12 +46,12 @@ log "Docker cleanup..."
 # 5. Reboot check
 if [ -f /var/run/reboot-required ]; then
     log "Reboot required"
-    notify "Rebooting" "Kernel update requires reboot. Auto-recovery via systemd."
+    notify "[MAINTENANCE] Rebooting" "Kernel update requires reboot. Auto-recovery via systemd." "0076D7"
     reboot
 else
     systemctl restart auto-dev 2>/dev/null || true
     log "Service restarted"
-    notify "Complete" "No reboot required. Service restarted."
+    notify "[MAINTENANCE] Complete" "No reboot required. Service restarted." "0076D7"
 fi
 
 log "=== Maintenance End ==="

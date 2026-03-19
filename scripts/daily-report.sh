@@ -1,17 +1,14 @@
 #!/bin/bash
+set -euo pipefail
 # Daily report to Teams. Called by cron at 09:00.
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+source "$SCRIPT_DIR/lib/notify.sh"
+
 METRICS_DIR="${AUTO_DEV_BASE:-/opt/auto-dev}/metrics"
-WEBHOOK_FILE="${AUTO_DEV_BASE:-/opt/auto-dev}/.secrets/teams-webhook-url"
 YESTERDAY=$(date -d yesterday +%Y-%m-%d 2>/dev/null || date -v-1d +%Y-%m-%d)
 METRICS_FILE="$METRICS_DIR/$YESTERDAY.tsv"
 
-if [ ! -f "$WEBHOOK_FILE" ]; then
-    echo "Teams webhook not configured"
-    exit 0
-fi
-
-WEBHOOK=$(cat "$WEBHOOK_FILE")
 
 # Collect metrics
 MAX_CPU="N/A"
@@ -40,11 +37,9 @@ if [ -d "$PROJECT_DIR/.specs/tasks/backlog" ]; then
 fi
 
 # Send report
-curl -s -X POST -H "Content-Type: application/json" \
-    -d "{
-        \"title\": \"Daily Report - $(date +%Y-%m-%d)\",
-        \"text\": \"**Resources**: CPU Peak ${MAX_CPU}% | Mem Peak ${MAX_MEM}% | Disk ${MAX_DISK}%\n\n**Service**: Up since ${UPTIME} | Restarts: ${RESTARTS}\n\n**Tasks**: Done ${DONE_COUNT} | Backlog ${BACKLOG_COUNT}\",
-        \"themeColor\": \"0076D7\"
-    }" "$WEBHOOK" > /dev/null 2>&1
+REPORT_TITLE="Daily Report - $(date +%Y-%m-%d)"
+REPORT_TEXT="**Resources**: CPU Peak ${MAX_CPU}% | Mem Peak ${MAX_MEM}% | Disk ${MAX_DISK}%\n\n**Service**: Up since ${UPTIME} | Restarts: ${RESTARTS}\n\n**Tasks**: Done ${DONE_COUNT} | Backlog ${BACKLOG_COUNT}"
+WEBHOOK_FILE="${AUTO_DEV_BASE:-/opt/auto-dev}/.secrets/teams-webhook-url"
+notify "$REPORT_TITLE" "$REPORT_TEXT" "0076D7"
 
 echo "$(date) - Daily report sent"

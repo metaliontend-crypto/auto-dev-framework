@@ -188,7 +188,8 @@ fi
 
 # Create .gitignore
 echo "[6/7] Creating .gitignore"
-cat >> .gitignore << 'EOF'
+if ! grep -q "# Auto-Dev Framework" .gitignore 2>/dev/null; then
+    cat >> .gitignore << 'EOF'
 
 # Auto-Dev Framework
 .secrets/
@@ -196,6 +197,7 @@ cat >> .gitignore << 'EOF'
 *.env
 !config.example.env
 EOF
+fi
 
 # Symlink project to install dir
 echo "[7/7] Linking project"

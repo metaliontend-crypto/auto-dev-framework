@@ -20,7 +20,7 @@ if [ "$staged_files" -gt "$MAX_FILES" ]; then
 fi
 
 # Count total changed lines (additions + deletions)
-changed_lines=$(git diff --cached --numstat | awk '{ added += $1; removed += $2 } END { print added + removed }')
+changed_lines=$(git diff --cached --numstat | grep -v '^-' | awk '{ added += $1; removed += $2 } END { print added + removed }')
 changed_lines=${changed_lines:-0}
 
 if [ "$changed_lines" -gt "$MAX_LINES" ]; then
