@@ -435,8 +435,8 @@ HOUR_TOTAL=$(echo "$CB" | jq '.total_failures_in_hour + 1')
 
 # Write updated circuit breaker atomically
 TMP=$(mktemp)
-echo "$CB" | jq --argjson c "$CONSEC" --argjson h "$HOUR_TOTAL" \
-  '.consecutive_failures = $c | .total_failures_in_hour = $h' > "$TMP"
+echo "$CB" | jq --argjson c "$CONSEC" --argjson h "$HOUR_TOTAL" --arg ts "$(date -u +%FT%TZ)" \
+  '.consecutive_failures = $c | .total_failures_in_hour = $h | .last_failure_at = $ts' > "$TMP"
 mv "$TMP" .state/circuit-breaker.json
 ```
 

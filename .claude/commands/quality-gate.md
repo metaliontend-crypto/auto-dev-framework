@@ -89,7 +89,8 @@ If the task PASSES:
 4. Reset consecutive failure counter in `.state/circuit-breaker.json` to 0
 5. Prepare a git commit:
    ```bash
-   git add -A
+   # NEVER use git add -A. Stage only files from the task's files_changed list.
+   cat .state/results/TASK-{NNN}.json | jq -r '.files_changed[]' | xargs git add --
    git commit -m "feat(TASK-{NNN}): {task title}"
    ```
    Follow commit conventions: feat/fix/refactor/test/docs/chore based on task type

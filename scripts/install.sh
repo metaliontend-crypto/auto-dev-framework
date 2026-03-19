@@ -49,7 +49,7 @@ sudo chmod +x "$INSTALL_DIR/scripts/hooks/"*.sh 2>/dev/null || true
 sudo chown -R "$SERVICE_USER:$SERVICE_USER" "$INSTALL_DIR"
 
 # Create config.env from example if it does not exist
-[ -f "$INSTALL_DIR/config/config.env" ] || cp "$INSTALL_DIR/config/config.example.env" "$INSTALL_DIR/config/config.env"
+[ -f "$INSTALL_DIR/config/config.env" ] || sudo cp "$INSTALL_DIR/config/config.example.env" "$INSTALL_DIR/config/config.env"
 
 # 4. Install systemd service (with user substitution)
 echo "[4/7] Installing systemd service"

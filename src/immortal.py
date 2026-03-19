@@ -235,7 +235,7 @@ def build_claude_command() -> list[str]:
         ".state/context-snapshot.md から直近の文脈を復元し、"
         ".state/decisions.jsonl から過去の判断を把握せよ。"
         "状態ファイルが存在しない場合は初期化を行え。"
-        "/loop を開始して自律開発を続行せよ。"
+        "/loop-orchestrator を開始して自律開発を続行せよ。"
     )
     cmd.extend(["--prompt", prompt])
 

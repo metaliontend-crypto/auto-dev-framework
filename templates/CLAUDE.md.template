@@ -59,17 +59,17 @@ These are powerful capabilities — use them proactively throughout the developm
 6. Read `.state/circuit-breaker.json` — check for circuit breaker
 7. If KILL_SWITCH exists in .state/, stop immediately
 8. Notify Teams: "Session started/resumed"
-9. Begin /loop
+9. Begin /loop-orchestrator
 
 ## /loop Orchestration
 
-Use `/loop` with dynamic interval based on task state:
+Use `/loop-orchestrator` with dynamic interval based on task state:
 - Tasks queued (3+): 15 minutes
 - Tasks queued (1-2): 10 minutes
 - Auto-generated tasks: 20 minutes
 - Idle (no tasks): 30-60 minutes
 
-Each /loop cycle:
+Each /loop-orchestrator cycle:
 1. **State check**: Read .state/ files, check kill switch
 2. **Goal guardian**: Check drift from goal-structure.md
 3. **Task selection**: Pick next task from .specs/tasks/backlog/
@@ -82,7 +82,7 @@ Each /loop cycle:
 
 ## Worker Isolation
 
-IMPORTANT: Do NOT implement tasks directly in /loop context.
+IMPORTANT: Do NOT implement tasks directly in /loop-orchestrator context.
 Use `claude --print` to spawn a worker session:
 
 ```bash
@@ -93,7 +93,7 @@ claude --print --model {selected_model} \
    $(cat .specs/tasks/in-progress/{task-id}.md)"
 ```
 
-This keeps /loop context clean for orchestration.
+This keeps /loop-orchestrator context clean for orchestration.
 
 ## Model Selection Rules
 
@@ -158,7 +158,7 @@ Update it after each task result.
 
 ## Session Lifecycle
 
-After 20 /loop cycles:
+After 20 /loop-orchestrator cycles:
 1. Write final context-snapshot.md
 2. Record session end in .state/session.json
 3. Exit cleanly (immortal.py will restart a fresh session)
