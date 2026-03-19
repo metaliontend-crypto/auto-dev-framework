@@ -77,22 +77,21 @@ class TestReadSecret:
 
 
 class TestNotifyTeams:
-    def test_notify_teams_success(self, secrets_dir: Path, mock_subprocess):
-        """When webhook is configured, curl is called with correct JSON payload."""
+    def test_notify_teams_success(self, secrets_dir: Path):
+        """When webhook is configured, urllib.request is called with correct payload."""
         (secrets_dir / "teams-webhook-url").write_text("https://hook.example.com/abc")
-        with patch("src.immortal.SECRETS_DIR", secrets_dir):
+        with patch("src.immortal.SECRETS_DIR", secrets_dir), \
+             patch("src.immortal.urllib.request.urlopen") as mock_urlopen:
             _notify_teams("test message", Severity.CRITICAL)
 
-        mock_subprocess.assert_called_once()
-        args = mock_subprocess.call_args
-        cmd = args[0][0]
-        assert cmd[0] == "curl"
-        d_index = cmd.index("-d")
-        payload = json.loads(cmd[d_index + 1])
+        mock_urlopen.assert_called_once()
+        req = mock_urlopen.call_args[0][0]
+        assert req.full_url == "https://hook.example.com/abc"
+        assert req.get_header("Content-type") == "application/json"
+        payload = json.loads(req.data.decode("utf-8"))
         assert payload["title"] == "[CRITICAL] Auto-Dev"
         assert "test message" in payload["text"]
         assert payload["themeColor"] == "FF0000"
-        assert cmd[-1] == "https://hook.example.com/abc"
 
     def test_notify_teams_no_webhook(self, secrets_dir: Path, capsys):
         """When no webhook configured, notification is skipped gracefully."""

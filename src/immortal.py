@@ -19,7 +19,10 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime
 from enum import Enum, auto
 from pathlib import Path
@@ -42,9 +45,13 @@ BACKUP_DIR = BASE_DIR / ".state-backup"
 LOG_DIR = Path(os.environ.get("AUTO_DEV_LOG", "/var/log/auto-dev"))
 
 DISK_THRESHOLD_GB = float(os.environ.get("AUTO_DEV_DISK_THRESHOLD_GB", "2.0"))
+DISK_FATAL_THRESHOLD_GB = float(os.environ.get("AUTO_DEV_DISK_FATAL_GB", "1.0"))
 MAX_BACKOFF_SEC = int(os.environ.get("AUTO_DEV_MAX_BACKOFF", "300"))
 INITIAL_BACKOFF_SEC = int(os.environ.get("AUTO_DEV_INITIAL_BACKOFF", "5"))
 BACKUP_KEEP_COUNT = int(os.environ.get("AUTO_DEV_BACKUP_KEEP", "5"))
+MIN_SESSION_DURATION_SEC = int(os.environ.get("AUTO_DEV_MIN_SESSION_SEC", "60"))
+FAILURE_WARNING_THRESHOLD = 5
+FAILURE_CRITICAL_THRESHOLD = 10
 
 
 # ━━━ Severity ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -103,19 +110,16 @@ def _notify_teams(message: str, severity: Severity) -> None:
         "themeColor": SEVERITY_COLORS[severity],
     }
     try:
-        subprocess.run(
-            [
-                "curl", "-s", "-X", "POST",
-                "-H", "Content-Type: application/json",
-                "-d", json.dumps(payload),
-                webhook_url,
-            ],
-            timeout=10,
-            capture_output=True,
-            check=False,
+        data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            webhook_url,
+            data=data,
+            headers={"Content-Type": "application/json"},
+            method="POST",
         )
-    except Exception:
-        _log("Failed to send Teams notification", level="WARNING")
+        urllib.request.urlopen(req, timeout=10)  # noqa: S310
+    except (urllib.error.URLError, OSError) as e:
+        _log(f"Failed to send Teams notification: {e}", level="WARNING")
 
 
 def _notify_watchdog() -> None:
@@ -143,7 +147,7 @@ def check_disk() -> bool:
         _log(f"Disk critically low: {free_gb:.1f}GB free", level="CRITICAL")
         _emergency_disk_cleanup()
         free_gb = shutil.disk_usage("/").free / (1024**3)
-        if free_gb < 1.0:
+        if free_gb < DISK_FATAL_THRESHOLD_GB:
             raise FatalError(f"Disk full after cleanup: {free_gb:.1f}GB")
     return True
 
@@ -176,8 +180,8 @@ def _emergency_disk_cleanup() -> None:
     for cmd in cmds:
         try:
             subprocess.run(cmd, timeout=60, capture_output=True, check=False)
-        except Exception:
-            pass
+        except (subprocess.SubprocessError, OSError) as e:
+            _log(f"Cleanup command failed: {cmd[0]}: {e}", level="WARNING")
 
 
 # ━━━ State Management ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -188,15 +192,23 @@ def backup_state() -> None:
         return
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    tmp_dest = BACKUP_DIR / f".tmp-{ts}"
     dest = BACKUP_DIR / ts
     try:
-        shutil.copytree(STATE_DIR, dest)
+        shutil.copytree(STATE_DIR, tmp_dest)
+        os.rename(tmp_dest, dest)
         _log(f"State backed up to {dest}")
     except Exception as e:
         _log(f"State backup failed: {e}", level="WARNING")
+        # Clean up partial temp copy
+        if tmp_dest.exists():
+            shutil.rmtree(tmp_dest, ignore_errors=True)
 
     # Rotate old backups
-    backups = sorted(BACKUP_DIR.iterdir(), reverse=True)
+    backups = sorted(
+        [d for d in BACKUP_DIR.iterdir() if not d.name.startswith(".tmp-")],
+        reverse=True,
+    )
     for old in backups[BACKUP_KEEP_COUNT:]:
         shutil.rmtree(old, ignore_errors=True)
 
@@ -230,7 +242,7 @@ def build_claude_command() -> list[str]:
     return cmd
 
 
-def run_claude_session() -> int:
+def run_session(runner: ImmortalRunner) -> int:
     """Run a single Claude Code session. Returns exit code."""
     cmd = build_claude_command()
     _log(f"Starting Claude Code session: {' '.join(cmd[:3])}...")
@@ -249,16 +261,26 @@ def run_claude_session() -> int:
         stderr=subprocess.STDOUT,
     )
 
-    # Stream output to log
-    if proc.stdout:
-        for line in iter(proc.stdout.readline, b""):
-            text = line.decode("utf-8", errors="replace").rstrip()
-            if text:
-                _log(f"[claude] {text}")
-            # Periodic watchdog notification while session is alive
-            _notify_watchdog()
+    # Register process on runner for signal handler access
+    runner._current_proc = proc
 
-    return proc.wait()
+    try:
+        # Stream output to log
+        if proc.stdout:
+            for line in iter(proc.stdout.readline, b""):
+                text = line.decode("utf-8", errors="replace").rstrip()
+                if text:
+                    _log(f"[claude] {text}")
+                # Periodic watchdog notification while session is alive
+                _notify_watchdog()
+
+        return proc.wait()
+    except Exception:
+        proc.kill()
+        proc.wait()
+        raise
+    finally:
+        runner._current_proc = None
 
 
 # ━━━ Main Loop ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -269,12 +291,31 @@ class ImmortalRunner:
         self.running = True
         self.backoff_sec = INITIAL_BACKOFF_SEC
         self.consecutive_failures = 0
+        self._current_proc: subprocess.Popen | None = None
+        self._shutdown_event = threading.Event()
         signal.signal(signal.SIGTERM, self._handle_shutdown)
         signal.signal(signal.SIGINT, self._handle_shutdown)
 
     def _handle_shutdown(self, signum: int, frame: Any) -> None:
         _log("Shutdown signal received, cleaning up...")
         self.running = False
+        self._shutdown_event.set()
+
+        # Terminate child process if running
+        proc = self._current_proc
+        if proc:
+            _log("Terminating child process...")
+            try:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    _log("Child did not exit, sending SIGKILL", level="WARNING")
+                    proc.kill()
+                    proc.wait(timeout=5)
+            except Exception as e:
+                _log(f"Error terminating child: {e}", level="WARNING")
+
         _notify_teams("Shutdown signal received", Severity.INFO)
         backup_state()
 
@@ -285,12 +326,12 @@ class ImmortalRunner:
     def increase_backoff(self) -> None:
         self.consecutive_failures += 1
         self.backoff_sec = min(self.backoff_sec * 2, MAX_BACKOFF_SEC)
-        if self.consecutive_failures >= 5:
+        if self.consecutive_failures >= FAILURE_WARNING_THRESHOLD:
             _notify_teams(
                 f"Consecutive failures: {self.consecutive_failures}",
                 Severity.CRITICAL,
             )
-        if self.consecutive_failures >= 10:
+        if self.consecutive_failures >= FAILURE_CRITICAL_THRESHOLD:
             _notify_teams(
                 "10+ consecutive failures. Consider manual intervention.",
                 Severity.CRITICAL,
@@ -342,12 +383,23 @@ class ImmortalRunner:
                     f"backoff={self.backoff_sec}s"
                 )
 
-                # Run session
-                exit_code = run_claude_session()
+                # Run session with duration tracking
+                session_start = time.monotonic()
+                exit_code = run_session(self)
+                session_duration = time.monotonic() - session_start
 
                 if exit_code == 0:
-                    _log("Session ended normally")
-                    self.reset_backoff()
+                    _log(f"Session ended normally (duration: {session_duration:.0f}s)")
+                    # Protect against rapid restart loops
+                    if session_duration >= MIN_SESSION_DURATION_SEC:
+                        self.reset_backoff()
+                    else:
+                        _log(
+                            f"Session too short ({session_duration:.0f}s < "
+                            f"{MIN_SESSION_DURATION_SEC}s), treating as soft failure",
+                            level="WARNING",
+                        )
+                        self.increase_backoff()
                 else:
                     _log(f"Session exited with code {exit_code}", level="WARNING")
                     self.increase_backoff()
@@ -367,12 +419,15 @@ class ImmortalRunner:
 
             except Exception as e:
                 _log(f"Unexpected error: {e}", level="ERROR")
-                _notify_teams(f"Unexpected: {e}", Severity.WARNING)
+                _notify_teams(
+                    "Unexpected error occurred. Check logs.", Severity.WARNING
+                )
                 self.increase_backoff()
 
             if self.running:
                 _log(f"Sleeping {self.backoff_sec}s before next session...")
-                time.sleep(self.backoff_sec)
+                # Interruptible sleep - returns immediately if shutdown_event is set
+                self._shutdown_event.wait(self.backoff_sec)
 
         _log("ImmortalRunner stopped")
 
