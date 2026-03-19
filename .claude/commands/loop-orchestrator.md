@@ -241,7 +241,46 @@ Update session.json model_usage counter for the selected model.
 
 **CRITICAL: Do NOT implement the task yourself. Spawn a worker.**
 
-Construct and execute the worker command:
+### 6a. Determine execution strategy based on task type
+
+Before spawning the worker, select the appropriate global skills and agents to apply:
+
+| Task Type | Skills to Apply | Agent Type |
+|-----------|----------------|------------|
+| architecture, design | /brainstorming, /software-architecture | software-architect |
+| implementation, feature | /tdd-guide | developer |
+| security, security-audit | /senior-security | security-auditor |
+| test, test_coverage | /write-tests, /coverage | developer |
+| bugfix | /systematic-debugging | bug-hunter |
+| performance | /performance-profiler | developer |
+| refactoring | /simplify | code-reviewer |
+| docs, documentation | /update-docs | tech-writer |
+| lint, format | (none needed) | developer |
+
+Build the SKILL_INSTRUCTIONS based on the task type:
+```bash
+SKILL_INSTRUCTIONS=""
+case "$TASK_TYPE" in
+  architecture|design)
+    SKILL_INSTRUCTIONS="Use /brainstorming to explore design options before implementing. Use /software-architecture for quality-focused design." ;;
+  implementation|feature)
+    SKILL_INSTRUCTIONS="Use /tdd-guide for test-driven development. Write tests first, then implement." ;;
+  security|security-audit)
+    SKILL_INSTRUCTIONS="Use /senior-security for security best practices. Run security checks after implementation." ;;
+  test|test_coverage)
+    SKILL_INSTRUCTIONS="Use /write-tests to systematically add coverage. Use /coverage to analyze gaps." ;;
+  bugfix)
+    SKILL_INSTRUCTIONS="Use /systematic-debugging to trace the root cause before fixing." ;;
+  performance)
+    SKILL_INSTRUCTIONS="Use /performance-profiler to identify bottlenecks before optimizing." ;;
+  refactoring)
+    SKILL_INSTRUCTIONS="Use /simplify to review for reuse, quality, and efficiency after refactoring." ;;
+  docs|documentation)
+    SKILL_INSTRUCTIONS="Use /update-docs to sync documentation with code changes." ;;
+esac
+```
+
+### 6b. Construct and execute the worker command
 
 ```bash
 TASK_CONTENT=$(cat ".specs/tasks/in-progress/${TASK_FILE}")
@@ -249,9 +288,13 @@ TIMESTAMP=$(date -u +%FT%TZ)
 
 WORKER_RESULT=$(claude --print --model "${SELECTED_MODEL}" "$(cat <<WORKER_PROMPT
 You are an autonomous development worker. Execute the following task inside Docker.
+You have access to global skills (~/.claude/skills/) and agents (~/.claude/agents/) — use them proactively.
 
 ## Task
 ${TASK_CONTENT}
+
+## Skills to Apply
+${SKILL_INSTRUCTIONS}
 
 ## Execution Rules
 1. All code changes MUST be made inside the Docker environment.
@@ -261,6 +304,8 @@ ${TASK_CONTENT}
 5. If Docker environment is broken, run: docker compose down && docker compose up -d  # Only use -v as last resort after explicit backup
 6. Do NOT modify files outside the project directory.
 7. Do NOT push to git. The orchestrator handles commits.
+8. Use global skills (Skill tool) and agents (Agent tool) as instructed above.
+9. After implementation, run bug-hunter and code-reviewer agents in parallel for quality checks.
 
 ## Output
 When done, write results to .state/results/${TASK_ID}.json in this exact format:

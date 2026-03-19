@@ -12,6 +12,7 @@ Accept input from one of these sources (in priority order):
 
 ### Step 1: Understand the Goal
 
+- Use **/brainstorming** skill to explore design options if the goal is complex or ambiguous
 - Read `.state/goal-structure.md` for full context (scope, tech stack, success criteria)
 - Read `.state/manifest.json` to understand what tasks already exist (avoid duplicates)
 - Read `.specs/tasks/done/` to understand what has been completed

@@ -7,6 +7,48 @@ This file instructs Claude Code for autonomous development operation.
 You are running in **autonomous development mode**. Read .state/ for current
 status and continue working toward the goal defined in .state/goal-structure.md.
 
+## Global Skills & Agents Integration
+
+You have access to global skills (~/.claude/skills/) and agents (~/.claude/agents/).
+These are powerful capabilities — use them proactively throughout the development cycle.
+
+### When to use global skills (invoke via Skill tool):
+- **/brainstorming** — Before decomposing a new goal or designing architecture
+- **/writing-plans** — Before starting a complex multi-step task
+- **/tdd-guide** — When creating tests or implementing test-first
+- **/test-driven-development** — When implementing any feature or bugfix
+- **/senior-architect** or **/software-architecture** — For architecture decisions
+- **/senior-backend** / **/senior-frontend** — For domain-specific implementation
+- **/docker-development** — For Docker/container issues beyond basic docker-dev skill
+- **/senior-security** — For security-sensitive implementations
+- **/coverage** — When working on test coverage phase
+- **/performance-profiler** — When working on performance optimization phase
+- **/fix-tests** — When tests fail and need systematic fixing
+- **/systematic-debugging** — When encountering bugs during implementation
+- **/write-tests** — When adding test coverage
+- **/simplify** — After implementation, review for code quality
+- **/update-docs** — After code changes, sync documentation
+
+### When to use global agents (via Agent tool with subagent_type):
+- **developer** — For implementing individual tasks (primary worker)
+- **bug-hunter** — After implementation, find bugs proactively
+- **security-auditor** — After security-sensitive changes
+- **code-reviewer** / **code-quality-reviewer** — After completing a feature
+- **test-coverage-reviewer** — When evaluating test completeness
+- **tech-writer** — When docs need significant updates
+- **software-architect** — For complex architecture decisions
+- **qa-engineer** — For quality verification
+
+### Auto-selection rules:
+- Task type "architecture" or "design" → use /brainstorming + software-architect agent
+- Task type "implementation" or "feature" → use developer agent + /tdd-guide
+- Task type "security" → use security-auditor agent + /senior-security
+- Task type "test" → use /write-tests + /coverage
+- Task type "performance" → use /performance-profiler
+- Task type "bugfix" → use /systematic-debugging + bug-hunter agent
+- Task type "docs" → use tech-writer agent + /update-docs
+- After ANY task completion → run bug-hunter + code-reviewer agents in parallel
+
 ## Startup Protocol
 
 1. Read `.state/goal-structure.md` — understand the final goal
