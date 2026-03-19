@@ -24,16 +24,20 @@ Wants=network-online.target
 Requires=docker.service
 
 [Service]
-Type=simple
+Type=notify
 User=devops
 Group=devops
 WorkingDirectory=/opt/auto-dev
 
-ExecStartPre=/usr/bin/docker compose -f docker-compose.yml up -d
-ExecStart=/usr/bin/python3 src/immortal.py
-ExecStopPost=/usr/bin/docker compose -f docker-compose.yml down
+EnvironmentFile=-/opt/auto-dev/config/config.env
+
+# NOTE: Docker Compose lifecycle (up/down) removed because NoNewPrivileges=true
+# blocks sudo. Manage Docker containers separately or via socket activation.
+ExecStart=/usr/bin/python3 /opt/auto-dev/src/immortal.py
+ExecStop=/bin/kill -TERM $MAINPID
 
 # Restart policy
+TimeoutStopSec=30
 Restart=always
 RestartSec=30
 StartLimitIntervalSec=300
@@ -47,9 +51,18 @@ LimitNOFILE=65536
 
 # Security
 ProtectSystem=strict
-ReadWritePaths=/opt/auto-dev/.state /opt/auto-dev/project /var/log/auto-dev /tmp
+ReadWritePaths=/opt/auto-dev/.state-backup /opt/auto-dev/project /opt/auto-dev/metrics /opt/auto-dev/.secrets /var/log/auto-dev
 PrivateTmp=true
 NoNewPrivileges=true
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ProtectHostname=true
+ProtectClock=true
+RestrictNamespaces=true
+PrivateDevices=true
 
 # OOM
 OOMPolicy=stop
@@ -57,6 +70,7 @@ OOMScoreAdjust=-500
 
 # Watchdog
 WatchdogSec=120
+NotifyAccess=main
 
 # Logging
 StandardOutput=journal
@@ -97,8 +111,7 @@ journalctl -u auto-dev --since "1 hour ago"      # recent log
 0 9  * * *   devops /opt/auto-dev/scripts/daily-report.sh
 
 # --- Autonomy Level ---
-0 18 * * 5   devops echo "3" > /opt/auto-dev/project/.state/autonomy-level  # Fri 18:00 -> Level 3
-0 9  * * 1   devops echo "2" > /opt/auto-dev/project/.state/autonomy-level  # Mon 09:00 -> Level 2
+# Autonomy level switching (weekday/weekend/holiday) is consolidated in holiday-check.sh
 55 8 * * *   devops /opt/auto-dev/scripts/holiday-check.sh
 
 # --- Maintenance ---
@@ -176,7 +189,7 @@ sudo systemctl stop auto-dev
 
 # L3: Full stop (including Docker)
 sudo systemctl stop auto-dev
-docker compose -f /opt/auto-dev/docker-compose.yml down -v
+docker compose -f /opt/auto-dev/docker-compose.yml down
 
 # L4: VM stop
 # AWS:   aws ec2 stop-instances --instance-ids i-xxxxx
@@ -224,8 +237,8 @@ sudo systemctl restart auto-dev
 ### Docker environment broken
 
 ```bash
-docker compose -f /opt/auto-dev/docker-compose.yml down -v
-sudo systemctl restart auto-dev  # auto-recovery via ExecStartPre
+docker compose -f /opt/auto-dev/docker-compose.yml down
+sudo systemctl restart auto-dev
 ```
 
 ## Multi-Cloud Deployment Notes

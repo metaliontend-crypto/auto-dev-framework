@@ -171,8 +171,12 @@ Docker内でのコード生成・テスト実行を担当。
 2. docker compose exec app {build command}
 3. docker compose exec app {test command}
 4. テスト結果を .state/results/{task-id}.json に書き出し
-5. タスク失敗時: docker compose down -v (環境リセット)
+5. タスク失敗時: docker compose down (環境リセット)
 ```
+
+### 設定
+
+`config.json` の `docker` セクションで対象サービス名を指定する。フィールド名は `app_service`（デフォルト: `"app"`）。
 
 ### ヘルスチェック
 
@@ -207,6 +211,15 @@ docker-compose内の全サービスがhealthyであることを確認してか�
 
 - 必須チェックが1つでもfail → タスク失敗
 - 推奨チェックのwarn → ログに記録、タスクは成功扱い
+
+### サーキットブレーカー連携
+
+quality-gateの判定結果は `circuit-breaker.json` に反映される。
+
+- 失敗時: `consecutive_failures` と `total_failures_in_hour` をインクリメント
+- 成功時: 両カウンタをリセット
+- `total_failures_in_hour` は最後の失敗から60分経過で自動リセット
+- サーキットブレーカーが `open` 状態の場合、一定時間後に `half-open` に遷移し、1タスクだけプローブ実行を許可。プローブ成功で `closed` に復帰
 
 ## context-keeper
 

@@ -16,7 +16,7 @@ EC2 (t4g.medium, Graviton ARM)
 |   +-- */15 ディスク監視
 |   +-- 0 3  Docker清掃
 |   +-- 0 9  日次レポート(Teams)
-|   +-- 金18時->Level3, 月09時->Level2
+|   +-- 08:55 祝日・自律度チェック(holiday-check.sh)
 |   +-- 日3時 週次メンテナンス(OS更新)
 |
 +-- immortal.py (薄い殻 -- 責務は3つだけ)
@@ -55,6 +55,7 @@ EC2 (t4g.medium, Graviton ARM)
 immortal.pyの死活のみ管理。責務は最小限。
 
 - `Restart=always` + `StartLimitBurst=5/300s` で無限再起動ループ防止
+- `MIN_SESSION_DURATION_SEC` (デフォルト60秒) による高速再起動ループ防止
 - `WatchdogSec=120` で immortal.py のハング検知
 - `MemoryMax=4G` + `OOMPolicy=stop` でOOM暴走防止
 - `ProtectSystem=strict` でホストファイルシステム保護
@@ -62,6 +63,9 @@ immortal.pyの死活のみ管理。責務は最小限。
 ### Layer 2: immortal.py (薄い殻)
 
 Claude Codeプロセスを起動し、死んだら再起動する。それ以外の責務を持たない。
+
+- `threading.Event` による割り込み可能なスリープ（graceful shutdown対応）
+- `urllib.request` によるTeams通知（curlサブプロセスを使わず、webhook URLがプロセス一覧に露出しない）
 
 ```python
 class ImmortalRunner:
@@ -219,9 +223,9 @@ claude --print --model sonnet \
 # ファイル直接変更
 echo "3" > .state/autonomy-level
 
-# cron自動切替
-0 18 * * 5  echo "3" > /path/.state/autonomy-level  # 金曜18時
-0 9  * * 1  echo "2" > /path/.state/autonomy-level  # 月曜9時
+# cron自動切替 (holiday-check.sh に統合)
+# 毎日08:55に実行。祝日・週末はLevel 3、平日はLevel 2に自動切替
+55 8 * * *  devops /opt/auto-dev/scripts/holiday-check.sh
 ```
 
 ## Auto Task Generation (品質ゲート付き)
@@ -265,7 +269,12 @@ Phase 5: 改善提案
 
 | 条件 | 動作 |
 |------|------|
-| 連続失敗5回 | タスク実行停止、Teams CRITICAL通知 |
+| 連続失敗5回 | タスク実行停止、Teams CRITICAL通知、ステータスを `open` に遷移 |
 | 1時間内失敗10回 | 全停止、Teams通知 |
 | テスト全滅 | git revert + 停止 |
 | KILL_SWITCH存在 | 即時graceful shutdown |
+| open状態で一定時間経過 | `half-open` に遷移、1タスクだけプローブ実行を許可 |
+| half-openプローブ成功 | `closed` に復帰、`consecutive_failures` と `total_failures_in_hour` をリセット |
+| half-openプローブ失敗 | 再び `open` に遷移 |
+
+`total_failures_in_hour` は最後の失敗から60分経過すると自動的に0にリセットされる。

@@ -170,3 +170,9 @@ Outbound: HTTPS (443) only (API通信用)
 - `NoNewPrivileges=true` (権限昇格防止)
 - `PrivateTmp=true` (tmp隔離)
 - 自動セキュリティ更新 (unattended-upgrades / yum-cron)
+
+### 通知セキュリティ
+
+- **webhook URLの秘匿**: `urllib.request` を使用してTeams通知を送信。curlサブプロセスを使わないため、webhook URLがプロセス一覧 (`ps aux`) に露出しない
+- **例外情報の非公開**: 障害時のTeams通知には汎用的なメッセージのみ送信。例外の詳細（スタックトレース等）はTeamsに送信されず、ローカルログにのみ記録
+- **共有通知ライブラリ**: `scripts/lib/notify.sh` でシェルスクリプト間の通知処理を共通化。JSON文字列のエスケープ処理を内蔵し、インジェクション防止
