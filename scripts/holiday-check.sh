@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 # Holiday check: set autonomy level to 3 on holidays.
 # Called by cron daily at 08:55.
 # Customize HOLIDAYS array for your locale.
@@ -46,8 +47,14 @@ for h in "${HOLIDAYS[@]}"; do
     fi
 done
 
+# Friday evening transition: if today is Friday and hour >= 18, set Level 3
+CURRENT_HOUR=$(date +%H)
+if [ "$DAY_OF_WEEK" -eq 5 ] && [ "$CURRENT_HOUR" -ge 18 ]; then
+    IS_HOLIDAY=true
+fi
+
 if [ "$IS_HOLIDAY" = true ]; then
-    echo "$(date) - Holiday/Weekend detected, setting Level 3"
+    echo "$(date) - Holiday/Weekend/Friday-evening detected, setting Level 3"
     echo "3" > "$LEVEL_FILE"
 else
     echo "$(date) - Workday, setting Level 2"

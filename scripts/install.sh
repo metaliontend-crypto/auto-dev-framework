@@ -33,6 +33,7 @@ sudo mkdir -p "$INSTALL_DIR/.secrets"
 sudo mkdir -p "$INSTALL_DIR/.state-backup"
 sudo mkdir -p "$LOG_DIR"
 sudo chown -R "$SERVICE_USER:$SERVICE_USER" "$INSTALL_DIR"
+
 sudo chown -R "$SERVICE_USER:$SERVICE_USER" "$LOG_DIR"
 sudo chmod 700 "$INSTALL_DIR/.secrets"
 
@@ -44,6 +45,9 @@ sudo cp -r "$BASE_DIR/config" "$INSTALL_DIR/"
 sudo cp "$BASE_DIR/docker-compose.yml" "$INSTALL_DIR/"
 sudo chmod +x "$INSTALL_DIR/scripts/"*.sh
 sudo chown -R "$SERVICE_USER:$SERVICE_USER" "$INSTALL_DIR"
+
+# Create config.env from example if it does not exist
+[ -f "$INSTALL_DIR/config/config.env" ] || cp "$INSTALL_DIR/config/config.example.env" "$INSTALL_DIR/config/config.env"
 
 # 4. Install systemd service
 echo "[4/7] Installing systemd service"

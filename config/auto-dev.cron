@@ -34,12 +34,6 @@ SERVICE_USER=devops
 # Holiday check - auto-switch autonomy level on holidays
 55 8 * * * devops /opt/auto-dev/scripts/holiday-check.sh >> /var/log/auto-dev/cron.log 2>&1
 
-# Friday evening: switch to Level 3 (full autonomy)
-0 18 * * 5 devops echo "3" > /opt/auto-dev/project/.state/autonomy-level && echo "$(date) - Autonomy set to Level 3 (weekend)" >> /var/log/auto-dev/cron.log 2>&1
-
-# Monday morning: switch to Level 2 (normal)
-0 9 * * 1 devops echo "2" > /opt/auto-dev/project/.state/autonomy-level && echo "$(date) - Autonomy set to Level 2 (weekday)" >> /var/log/auto-dev/cron.log 2>&1
-
 # ━━━ Reporting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 # Daily report to Teams at 09:00
 0 9 * * * devops /opt/auto-dev/scripts/daily-report.sh >> /var/log/auto-dev/cron.log 2>&1
