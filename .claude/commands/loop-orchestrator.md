@@ -3,7 +3,7 @@
 You are the MASTER orchestration brain of the Auto-Dev Framework. Each invocation of this skill runs ONE complete cycle of the autonomous development loop. You coordinate all phases in strict sequence, handle every error, and output the next loop interval.
 
 CRITICAL RULES:
-- NEVER implement tasks directly. Use `claude --print` for all implementation work (worker isolation).
+- NEVER implement tasks directly. Use `claude -p` (with CLAUDE_MODEL env var) for all implementation work (worker isolation).
 - NEVER skip safety checks. Phase 1 is non-negotiable.
 - NEVER modify host files outside .state/, .specs/, and the project repo inside Docker.
 - ALWAYS write state atomically: write to a temp file, then `mv` to final path.
@@ -180,6 +180,41 @@ BACKLOG_COUNT=$(ls .specs/tasks/backlog/*.md 2>/dev/null | wc -l)
   - Log each generated task to decisions.jsonl.
   - Set `BACKLOG_COUNT` to new count and continue.
 
+**Infinite loop guard for auto-task generation:**
+```bash
+# Track generation attempts per phase to prevent infinite loops
+GEN_PHASE=$(cat .state/config.json | jq -r '.auto_task_generation.current_phase // "null"')
+GEN_ATTEMPTS=$(cat .state/config.json | jq -r '.auto_task_generation.generation_attempts // 0')
+NEW_BACKLOG_COUNT=$(ls .specs/tasks/backlog/*.md 2>/dev/null | wc -l)
+
+if [ "$NEW_BACKLOG_COUNT" -eq 0 ]; then
+  # No new tasks were generated — increment generation_attempts
+  GEN_ATTEMPTS=$((GEN_ATTEMPTS + 1))
+  TMP=$(mktemp ".state/.tmp.XXXXXX")
+  jq --argjson attempts "$GEN_ATTEMPTS" \
+    '.auto_task_generation.generation_attempts = $attempts' \
+    .state/config.json > "$TMP"
+  mv "$TMP" .state/config.json
+
+  if [ "$GEN_ATTEMPTS" -ge 3 ]; then
+    # 3 consecutive attempts with zero new tasks — skip to next phase
+    echo '{"timestamp":"'"$(date -u +%FT%TZ)"'","decision":"auto-task generation produced 0 tasks for 3 attempts in phase '"${GEN_PHASE}"', advancing to next phase","phase":"task-selection"}' >> .state/decisions.jsonl
+    # Advance phase (handled by existing phase-advance logic on next cycle)
+    TMP=$(mktemp ".state/.tmp.XXXXXX")
+    jq '.auto_task_generation.generation_attempts = 0' .state/config.json > "$TMP"
+    mv "$TMP" .state/config.json
+    # Skip to Phase 9 for this cycle
+  fi
+else
+  # New tasks were generated — reset generation_attempts
+  TMP=$(mktemp ".state/.tmp.XXXXXX")
+  jq '.auto_task_generation.generation_attempts = 0' .state/config.json > "$TMP"
+  mv "$TMP" .state/config.json
+  BACKLOG_COUNT="$NEW_BACKLOG_COUNT"
+fi
+```
+Reset `generation_attempts` to 0 whenever the phase changes (in the phase-advance logic above) or when new tasks are actually generated. If `generation_attempts >= 3` for the same phase with zero new tasks, skip to the next phase to prevent infinite looping.
+
 **If backlog has tasks**:
 - Read all task .md files in backlog/.
 - Parse priority (from frontmatter or filename convention: `NNN-taskname.md` where NNN is priority).
@@ -286,7 +321,7 @@ esac
 TASK_CONTENT=$(cat ".specs/tasks/in-progress/${TASK_FILE}")
 TIMESTAMP=$(date -u +%FT%TZ)
 
-WORKER_RESULT=$(claude --print --model "${SELECTED_MODEL}" "$(cat <<WORKER_PROMPT
+WORKER_RESULT=$(CLAUDE_MODEL="${SELECTED_MODEL}" claude -p "$(cat <<WORKER_PROMPT
 You are an autonomous development worker. Execute the following task inside Docker.
 You have access to global skills (~/.claude/skills/) and agents (~/.claude/agents/) — use them proactively.
 
@@ -324,7 +359,7 @@ WORKER_PROMPT
 ```
 
 **Error handling for worker execution:**
-- If the `claude --print` command itself fails (non-zero exit code, timeout, etc.):
+- If the `claude -p` command itself fails (non-zero exit code, timeout, etc.):
   - Log: `{"decision":"worker execution failed","error":"...","phase":"execution"}`
   - Write a fail result to .state/results/${TASK_ID}.json manually.
   - Proceed to Phase 7 (Quality Gate) with FAIL status.
@@ -381,14 +416,12 @@ MAX_LINES=$(cat .state/config.json | jq -r '.git.max_lines_per_commit // 500')
 
 if [ "$FILES_CHANGED" -le "$MAX_FILES" ] && [ "$LINES_CHANGED" -le "$MAX_LINES" ]; then
   # NEVER use `git add -A`. Stage only files explicitly modified by this task.
-  CHANGED_FILES=$(cat "$RESULT_FILE" | jq -r '.files_changed[]')
-  git add $CHANGED_FILES
+  cat "$RESULT_FILE" | jq -r '.files_changed[]' | xargs -d '\n' git add --
   git commit -m "feat(${TASK_ID}): $(cat "$RESULT_FILE" | jq -r '.summary' | head -c 72)"
 else
   echo "WARNING: Commit exceeds size limits (${FILES_CHANGED} files, ${LINES_CHANGED} lines). Splitting not implemented — committing anyway with warning."
   # NEVER use `git add -A`. Stage only files explicitly modified by this task.
-  CHANGED_FILES=$(cat "$RESULT_FILE" | jq -r '.files_changed[]')
-  git add $CHANGED_FILES
+  cat "$RESULT_FILE" | jq -r '.files_changed[]' | xargs -d '\n' git add --
   git commit -m "feat(${TASK_ID}): $(cat "$RESULT_FILE" | jq -r '.summary' | head -c 72)
 
 WARNING: This commit exceeds recommended size limits."

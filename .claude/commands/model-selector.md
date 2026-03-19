@@ -80,6 +80,7 @@ Append to `.state/decisions.jsonl`:
 
 ## Important Rules
 
+- The selected model is passed to workers via the `CLAUDE_MODEL` env var (e.g., `CLAUDE_MODEL="opus" claude -p "..."`)
 - This skill does NOT call any LLM to make its decision — it is pure rule evaluation
 - Always show the full rule evaluation trace so the decision is auditable
 - Never select opus for simple lint/docs tasks (cost waste)

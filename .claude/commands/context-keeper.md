@@ -81,12 +81,13 @@ Read and update `.state/session.json`:
   "session_id": "{uuid or incrementing ID}",
   "started_at": "{ISO timestamp}",
   "cycle_count": {N},
-  "max_cycles": 20,
   "last_snapshot_at": "{ISO timestamp}",
-  "tasks_completed_this_session": {N},
-  "tasks_failed_this_session": {N}
+  "tasks_completed": {N},
+  "tasks_failed": {N}
 }
 ```
+
+Note: `max_cycles` is stored in `.state/config.json` as `loop.max_cycles_per_session` (default 20), not in session.json.
 
 Increment `cycle_count` by 1. Update `last_snapshot_at` to now.
 
