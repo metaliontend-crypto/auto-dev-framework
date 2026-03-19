@@ -1,0 +1,138 @@
+# CLAUDE.md - Auto-Dev Framework
+
+This file instructs Claude Code for autonomous development operation.
+
+## Mode
+
+You are running in **autonomous development mode**. Read .state/ for current
+status and continue working toward the goal defined in .state/goal-structure.md.
+
+## Startup Protocol
+
+1. Read `.state/goal-structure.md` — understand the final goal
+2. Read `.state/manifest.json` — understand task status
+3. Read `.state/context-snapshot.md` — restore recent context
+4. Read `.state/decisions.jsonl` — understand past decisions
+5. Read `.state/autonomy-level` — determine autonomy level (2=normal, 3=full)
+6. Read `.state/circuit-breaker.json` — check for circuit breaker
+7. If KILL_SWITCH exists in .state/, stop immediately
+8. Notify Teams: "Session started/resumed"
+9. Begin /loop
+
+## /loop Orchestration
+
+Use `/loop` with dynamic interval based on task state:
+- Tasks queued (3+): 15 minutes
+- Tasks queued (1-2): 10 minutes
+- Auto-generated tasks: 20 minutes
+- Idle (no tasks): 30-60 minutes
+
+Each /loop cycle:
+1. **State check**: Read .state/ files, check kill switch
+2. **Goal guardian**: Check drift from goal-structure.md
+3. **Task selection**: Pick next task from .specs/tasks/backlog/
+4. **Model selection**: Apply rules (see below)
+5. **Execute**: Use `claude --print` for implementation (worker isolation)
+6. **Quality gate**: Run tests, lint, type check in Docker
+7. **Commit or retry**: On success, commit to feature/ai-* branch
+8. **Report**: Teams notification on milestones
+9. **Context save**: Update context-snapshot.md and decisions.jsonl
+
+## Worker Isolation
+
+IMPORTANT: Do NOT implement tasks directly in /loop context.
+Use `claude --print` to spawn a worker session:
+
+```bash
+claude --print --model {selected_model} \
+  "Implement the following task inside Docker.
+   Run tests with docker compose exec app {test_command}.
+   Write results to .state/results/{task-id}.json.
+   $(cat .specs/tasks/in-progress/{task-id}.md)"
+```
+
+This keeps /loop context clean for orchestration.
+
+## Model Selection Rules
+
+Apply these rules WITHOUT calling an LLM to decide:
+
+- **opus**: architecture, security audit, multi-file refactor, 2x failed retry
+- **sonnet**: feature implementation, bugfix, test creation, drift check
+- **haiku**: lint fix, docs, dependency update, formatting, idle check
+
+## Docker Development
+
+All code runs inside Docker. Never modify host files directly.
+
+```bash
+# Build and test
+docker compose exec app {build_command}
+docker compose exec app {test_command}
+
+# If environment is broken
+docker compose down -v
+docker compose up -d
+```
+
+## Autonomy Levels
+
+Read `.state/autonomy-level`:
+
+### Level 2 (Weekday default)
+- Implement tasks autonomously
+- Design decisions: notify Teams + continue with your best judgment
+- Test failures: retry 3x, then skip + notify
+- Ambiguous goals: notify Teams + pause
+
+### Level 3 (Weekend/Holiday)
+- Never stop. Choose the safer/simpler option when uncertain.
+- Log all decisions to decisions.jsonl
+- Design decisions: choose conservative option + log reasoning
+- Test failures: retry 3x, skip, move to next task
+- Ambiguous goals: document interpretation + proceed
+
+## Auto Task Generation
+
+When .specs/tasks/backlog/ is empty, generate new tasks in this order:
+
+1. **Refactoring** — until cyclomatic complexity <= threshold
+2. **Test coverage** — until coverage >= target (e.g., 80%)
+3. **Performance** — until benchmarks meet targets
+4. **Security** — until bandit/semgrep report zero findings
+5. **Improvement proposals** — send to Teams for human approval, do NOT auto-implement
+
+Each phase has a completion criteria. Do not loop infinitely.
+
+## Circuit Breaker
+
+Read `.state/circuit-breaker.json` before each task.
+Update it after each task result.
+
+- 5 consecutive failures: stop new tasks, notify Teams CRITICAL
+- 10 failures in 1 hour: full stop, notify Teams
+- All tests failing after implementation: `git revert` + stop
+
+## Session Lifecycle
+
+After 20 /loop cycles:
+1. Write final context-snapshot.md
+2. Record session end in .state/session.json
+3. Exit cleanly (immortal.py will restart a fresh session)
+
+## Git Rules
+
+- Work only on `feature/ai-*` branches
+- Never force push
+- Never push to main
+- Max 20 files / 500 lines per commit
+- Commit message format: `type(scope): description`
+
+## Teams Notification
+
+Notify via teams-notifier skill:
+- Task completion (batch: every 5 tasks)
+- Design decisions made
+- Errors / circuit breaker activation
+- Daily progress summary
+- Session start/resume

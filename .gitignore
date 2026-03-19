@@ -1,0 +1,29 @@
+# Secrets
+.secrets/
+*.env
+!config/config.example.env
+
+# State (project-specific, not framework)
+.state/KILL_SWITCH
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Docker
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Metrics (local data)
+metrics/
+
+# Backups
+.state-backup/
