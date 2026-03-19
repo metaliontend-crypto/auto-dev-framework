@@ -27,3 +27,6 @@ metrics/
 
 # Backups
 .state-backup/
+
+# Pre-commit
+.pre-commit-cache/

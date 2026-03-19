@@ -1,0 +1,22 @@
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.18.4
+    hooks:
+      - id: gitleaks
+  - repo: local
+    hooks:
+      - id: commit-size-check
+        name: Check commit size limits
+        entry: scripts/hooks/check-commit-size.sh
+        language: script
+        stages: [commit]
+      - id: branch-protection
+        name: Check branch naming
+        entry: scripts/hooks/check-branch.sh
+        language: script
+        stages: [commit]
+      - id: no-secrets-in-state
+        name: Check no secrets in .state files
+        entry: scripts/hooks/check-no-secrets.sh
+        language: script
+        stages: [commit]
