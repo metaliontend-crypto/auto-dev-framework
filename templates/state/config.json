@@ -25,7 +25,12 @@
   },
   "notifications": {
     "batch_size": 5,
-    "throttle_minutes": 10,
+    "throttle_minutes": {
+      "info": 60,
+      "warning": 10,
+      "critical": 2
+    },
+    "suppression_escalation_count": 5,
     "daily_report_hour": 9
   },
   "git": {
@@ -38,6 +43,8 @@
     "app_service": "app",
     "test_command": "pytest",
     "build_command": "pip install -r requirements.txt",
-    "lint_command": "ruff check ."
+    "lint_command": "ruff check .",
+    "type_check_command": null,
+    "coverage_command": null
   }
 }

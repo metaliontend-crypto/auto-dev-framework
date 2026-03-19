@@ -42,23 +42,34 @@ echo "[3/7] Copying framework files"
 sudo cp -r "$BASE_DIR/src" "$INSTALL_DIR/"
 sudo cp -r "$BASE_DIR/scripts" "$INSTALL_DIR/"
 sudo cp -r "$BASE_DIR/config" "$INSTALL_DIR/"
+sudo cp -r "$BASE_DIR/templates" "$INSTALL_DIR/"
 sudo cp "$BASE_DIR/docker-compose.yml" "$INSTALL_DIR/"
 sudo chmod +x "$INSTALL_DIR/scripts/"*.sh
+sudo chmod +x "$INSTALL_DIR/scripts/hooks/"*.sh 2>/dev/null || true
 sudo chown -R "$SERVICE_USER:$SERVICE_USER" "$INSTALL_DIR"
 
 # Create config.env from example if it does not exist
 [ -f "$INSTALL_DIR/config/config.env" ] || cp "$INSTALL_DIR/config/config.example.env" "$INSTALL_DIR/config/config.env"
 
-# 4. Install systemd service
+# 4. Install systemd service (with user substitution)
 echo "[4/7] Installing systemd service"
-sudo cp "$BASE_DIR/config/auto-dev.service" /etc/systemd/system/ 2>/dev/null || \
-    echo "  Service file not found in config/, using template from docs"
+if [ -f "$BASE_DIR/config/auto-dev.service" ]; then
+    sudo sed "s/User=devops/User=$SERVICE_USER/g; s/Group=devops/Group=$SERVICE_USER/g" \
+        "$BASE_DIR/config/auto-dev.service" | sudo tee /etc/systemd/system/auto-dev.service > /dev/null
+else
+    echo "  Service file not found in config/, set up manually"
+fi
 sudo systemctl daemon-reload
 
-# 5. Install cron jobs
+# 5. Install cron jobs (with user substitution)
 echo "[5/7] Installing cron jobs"
-sudo cp "$BASE_DIR/config/auto-dev.cron" /etc/cron.d/auto-dev 2>/dev/null || \
+if [ -f "$BASE_DIR/config/auto-dev.cron" ]; then
+    sudo sed "s/SERVICE_USER=devops/SERVICE_USER=$SERVICE_USER/g; s/ devops / $SERVICE_USER /g" \
+        "$BASE_DIR/config/auto-dev.cron" | sudo tee /etc/cron.d/auto-dev > /dev/null
+    sudo chmod 644 /etc/cron.d/auto-dev
+else
     echo "  Cron file not found in config/, set up manually"
+fi
 
 # 6. Configure journald
 echo "[6/7] Configuring journald"

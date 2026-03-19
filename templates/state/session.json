@@ -11,6 +11,7 @@
     "sonnet": 0,
     "haiku": 0
   },
+  "last_snapshot_at": null,
   "previous_session_id": null,
   "exit_reason": null
 }

@@ -18,15 +18,15 @@ cd "$PROJECT_DIR"
 
 # Initialize git if not already
 if [ ! -d .git ]; then
-    echo "[1/7] Initializing git repository"
+    echo "[1/9] Initializing git repository"
     git init
     git checkout -b main
 else
-    echo "[1/7] Git repository already exists"
+    echo "[1/9] Git repository already exists"
 fi
 
 # Create .state directory
-echo "[2/7] Creating .state directory"
+echo "[2/9] Creating .state directory"
 mkdir -p .state
 mkdir -p .state/results
 cat > .state/autonomy-level <<< "2"
@@ -56,7 +56,7 @@ cat > .state/circuit-breaker.json << 'EOF'
 EOF
 
 # Copy state templates
-echo "[3/7] Copying state templates"
+echo "[3/9] Copying state templates"
 if [ -d "$TEMPLATE_DIR" ]; then
     cp "$TEMPLATE_DIR/config.json" .state/config.json
     cp "$TEMPLATE_DIR/session.json" .state/session.json
@@ -93,7 +93,12 @@ else
   },
   "notifications": {
     "batch_size": 5,
-    "throttle_minutes": 10,
+    "throttle_minutes": {
+      "info": 60,
+      "warning": 10,
+      "critical": 2
+    },
+    "suppression_escalation_count": 5,
     "daily_report_hour": 9
   },
   "git": {
@@ -106,7 +111,9 @@ else
     "app_service": "app",
     "test_command": "pytest",
     "build_command": "pip install -r requirements.txt",
-    "lint_command": "ruff check ."
+    "lint_command": "ruff check .",
+    "type_check_command": null,
+    "coverage_command": null
   }
 }
 EOF
@@ -125,6 +132,7 @@ EOF
     "sonnet": 0,
     "haiku": 0
   },
+  "last_snapshot_at": null,
   "previous_session_id": null,
   "exit_reason": null
 }
@@ -150,8 +158,28 @@ EOF
 EOF
 fi
 
+# Create current.json and notifications-log.json
+cat > .state/current.json << 'EOF'
+{
+  "task_id": null,
+  "title": null,
+  "priority": null,
+  "complexity": null,
+  "started_at": null,
+  "retry_count": 0,
+  "dependencies_met": true
+}
+EOF
+
+cat > .state/notifications-log.json << 'EOF'
+{
+  "last_sent": {},
+  "suppressed_count": {}
+}
+EOF
+
 # Create .specs directory
-echo "[4/7] Creating .specs directory"
+echo "[4/9] Creating .specs directory"
 mkdir -p .specs/tasks/{backlog,in-progress,done}
 
 cat > .specs/allowed-packages.json << 'EOF'
@@ -163,7 +191,7 @@ cat > .specs/allowed-packages.json << 'EOF'
 EOF
 
 # Create goal template
-echo "[5/7] Creating goal template"
+echo "[5/9] Creating goal template"
 if [ ! -f .state/goal-structure.md ]; then
     cat > .state/goal-structure.md << 'EOF'
 # Goal Structure
@@ -187,7 +215,7 @@ EOF
 fi
 
 # Create .gitignore
-echo "[6/7] Creating .gitignore"
+echo "[6/9] Creating .gitignore"
 if ! grep -q "# Auto-Dev Framework" .gitignore 2>/dev/null; then
     cat >> .gitignore << 'EOF'
 
@@ -199,8 +227,33 @@ if ! grep -q "# Auto-Dev Framework" .gitignore 2>/dev/null; then
 EOF
 fi
 
+# Deploy CLAUDE.md from template
+echo "[7/9] Deploying CLAUDE.md"
+CLAUDE_TEMPLATE="$INSTALL_DIR/templates/CLAUDE.md.template"
+if [ -f "$CLAUDE_TEMPLATE" ]; then
+    cp "$CLAUDE_TEMPLATE" "$PROJECT_DIR/CLAUDE.md"
+    echo "  Deployed CLAUDE.md from template"
+elif [ -f "$INSTALL_DIR/../templates/CLAUDE.md.template" ]; then
+    cp "$INSTALL_DIR/../templates/CLAUDE.md.template" "$PROJECT_DIR/CLAUDE.md"
+    echo "  Deployed CLAUDE.md from source template"
+else
+    echo "  WARNING: CLAUDE.md.template not found. Claude Code will run without operational rules."
+fi
+
+# Deploy Skills (.claude/commands/)
+echo "[8/9] Deploying Skills"
+mkdir -p "$PROJECT_DIR/.claude/commands"
+SKILLS_SOURCE="$INSTALL_DIR/../.claude/commands"
+[ -d "$INSTALL_DIR/.claude/commands" ] && SKILLS_SOURCE="$INSTALL_DIR/.claude/commands"
+if [ -d "$SKILLS_SOURCE" ]; then
+    cp "$SKILLS_SOURCE"/*.md "$PROJECT_DIR/.claude/commands/" 2>/dev/null || true
+    echo "  Deployed $(ls "$PROJECT_DIR/.claude/commands/"*.md 2>/dev/null | wc -l) skills"
+else
+    echo "  WARNING: Skills not found. Claude Code will run without project skills."
+fi
+
 # Symlink project to install dir
-echo "[7/7] Linking project"
+echo "[9/9] Linking project"
 if [ -d "$INSTALL_DIR" ]; then
     ln -sfn "$PROJECT_DIR" "$INSTALL_DIR/project"
     echo "Linked: $INSTALL_DIR/project -> $PROJECT_DIR"

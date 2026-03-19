@@ -113,8 +113,9 @@ docker compose exec app {build_command}
 docker compose exec app {test_command}
 
 # If environment is broken
-docker compose down -v
+docker compose down
 docker compose up -d
+# Only use 'docker compose down -v' as last resort (destroys data volumes)
 ```
 
 ## Autonomy Levels
