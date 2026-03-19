@@ -175,6 +175,7 @@ def _emergency_disk_cleanup() -> None:
     _log("Running emergency disk cleanup", level="WARNING")
     cmds = [
         ["docker", "system", "prune", "-f", "--filter", "until=24h"],
+        # journalctl vacuum may be a no-op without root privileges; failure is safe
         ["journalctl", "--vacuum-size=500M"],
     ]
     for cmd in cmds:
@@ -191,7 +192,7 @@ def backup_state() -> None:
     if not STATE_DIR.exists():
         return
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     tmp_dest = BACKUP_DIR / f".tmp-{ts}"
     dest = BACKUP_DIR / ts
     try:
@@ -237,7 +238,7 @@ def build_claude_command() -> list[str]:
         "状態ファイルが存在しない場合は初期化を行え。"
         "/loop-orchestrator を開始して自律開発を続行せよ。"
     )
-    cmd.extend(["--prompt", prompt])
+    cmd.extend(["-p", prompt])
 
     return cmd
 
@@ -352,15 +353,11 @@ class ImmortalRunner:
 
         # Docker
         if not check_docker():
-            _log("Docker daemon unhealthy, attempting restart", level="WARNING")
-            subprocess.run(
-                ["sudo", "systemctl", "restart", "docker"],
-                timeout=60,
-                check=False,
+            _log("Docker daemon unhealthy", level="WARNING")
+            raise RecoverableError(
+                "Docker daemon unhealthy. "
+                "Restart it manually: systemctl restart docker"
             )
-            time.sleep(10)
-            if not check_docker():
-                raise RecoverableError("Docker daemon failed to recover")
 
     def run(self) -> None:
         _notify_ready()

@@ -226,8 +226,8 @@ class TestBuildClaudeCommand:
         cmd = build_claude_command()
         assert cmd[0] == "claude"
         assert "--dangerously-skip-permissions" in cmd
-        assert "--prompt" in cmd
-        prompt_idx = cmd.index("--prompt")
+        assert "-p" in cmd
+        prompt_idx = cmd.index("-p")
         prompt_text = cmd[prompt_idx + 1]
         assert len(prompt_text) > 0
 
