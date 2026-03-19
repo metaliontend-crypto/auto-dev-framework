@@ -58,6 +58,12 @@ docker compose exec {service} {coverage_command}
   - Command outputs
 - All acceptance criteria must be satisfied for PASS
 
+#### Check 6: Documentation Sync (RECOMMENDED)
+- If the task changed behavior documented in `docs/`, verify docs are updated
+- Check: `git diff --name-only` for files in `docs/` matching the scope of changes
+- WARN: Code changed behavior but no docs updated
+- Skip if task is lint/format/dependency-only
+
 ### Step 3: Calculate Overall Result
 
 ```
@@ -129,6 +135,7 @@ Decide next action based on retry count:
 | Type Check | PASS/WARN/SKIP | {detail} |
 | Coverage | PASS/WARN/SKIP | {N}% (target: {N}%) |
 | Acceptance | PASS/FAIL | {N}/{N} criteria met |
+| Doc Sync | PASS/WARN/SKIP | {detail} |
 
 ### Action Taken
 - {Moved to done / Returned to backlog for retry / Skipped after max retries}

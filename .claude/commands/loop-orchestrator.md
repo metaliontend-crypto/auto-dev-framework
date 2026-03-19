@@ -350,6 +350,10 @@ WARNING: This commit exceeds recommended size limits."
 fi
 ```
 
+# Documentation sync: check if docs/ need updating
+# If the task changed architecture, config, skills, or security-related code,
+# update the relevant docs/ files in the same commit.
+
 Update manifest.json: set task status to "done", record completion timestamp.
 Update session.json: increment `tasks_completed`.
 Reset circuit-breaker.json: set `consecutive_failures` to 0 and `total_failures_in_hour` to 0 (success resets both the streak and the hourly counter). Update `last_reset_at` to current timestamp.
